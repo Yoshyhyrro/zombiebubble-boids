@@ -179,6 +179,73 @@ export fn zb_swarm_count(s: ?*const Swarm) u32 {
     return if (s) |sw| sw.count else 0;
 }
 
+// ── State injection ───────────────────────────────────────────────────────────
+//
+// Same flat layout as the read-back functions.  These let a caller drive the
+// boids with its own behaviour model and use the flocking forces on top.
+
+export fn zb_swarm_set_positions(s: ?*Swarm, in: [*]const f32, n: u32) void {
+    const sw = s orelse return;
+    const count = @min(n / 3, sw.count);
+    for (0..count) |i| {
+        sw.pos[i] = .{ .x = in[i * 3 + 0], .y = in[i * 3 + 1], .z = in[i * 3 + 2] };
+    }
+}
+
+export fn zb_swarm_set_velocities(s: ?*Swarm, in: [*]const f32, n: u32) void {
+    const sw = s orelse return;
+    const count = @min(n / 3, sw.count);
+    for (0..count) |i| {
+        sw.vel[i] = .{ .x = in[i * 3 + 0], .y = in[i * 3 + 1], .z = in[i * 3 + 2] };
+    }
+}
+
+// ── Signal diffusion ──────────────────────────────────────────────────────────
+
+fn isNeighbor(sw: *const Swarm, i: usize, j: usize) bool {
+    const dist = sw.pos[i].sub(sw.pos[j]).length();
+    return i != j and dist < sw.cohesion_radius and dist > 0.001;
+}
+
+/// One Laplacian diffusion step of a per-boid scalar over the neighbourhood
+/// graph (boids closer than cohesion_radius).  The edge weight is
+/// 1 / max(degree_i, degree_j), so the step is symmetric and stable for alpha
+/// in [0, 1].
+///
+/// Returns the number of directed edges that did not fit into an adjacency
+/// row, or -1 if the input is unusable.
+export fn zb_swarm_diffuse_scalar(
+    s: ?*const Swarm,
+    in: [*]const f32,
+    out: [*]f32,
+    n: u32,
+    alpha: f32,
+) i32 {
+    const sw = s orelse return -1;
+    if (sw.count > math.MAX_BOIDS or n < sw.count) return -1;
+
+    var degree: [math.MAX_BOIDS]u32 = undefined;
+    for (0..sw.count) |i| {
+        degree[i] = 0;
+        for (0..sw.count) |j| {
+            if (isNeighbor(sw, i, j)) degree[i] += 1;
+        }
+    }
+
+    var graph = math.GraphLaplacian.init(@intCast(sw.count));
+    var dropped: i32 = 0;
+    for (0..sw.count) |i| {
+        for (0..sw.count) |j| {
+            if (!isNeighbor(sw, i, j)) continue;
+            const weight = 1.0 / @as(f32, @floatFromInt(@max(degree[i], degree[j])));
+            if (graph.rows[i].count >= graph.rows[i].indices.len) dropped += 1;
+            graph.addEdge(@intCast(i), @intCast(j), weight);
+        }
+    }
+    graph.diffuseScalar(in[0..sw.count], out[0..sw.count], alpha);
+    return dropped;
+}
+
 // ── Vec3 math exports ─────────────────────────────────────────────────────────
 
 export fn zb_vec3_dot(ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) f32 {
