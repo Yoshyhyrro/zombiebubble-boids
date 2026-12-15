@@ -101,6 +101,15 @@ _lib.zb_swarm_get_positions.argtypes = [_void_p, _ptr_f32_out, _u32]
 _lib.zb_swarm_get_velocities.restype = None
 _lib.zb_swarm_get_velocities.argtypes = [_void_p, _ptr_f32_out, _u32]
 
+_lib.zb_swarm_set_positions.restype = None
+_lib.zb_swarm_set_positions.argtypes = [_void_p, _ptr_f32, _u32]
+
+_lib.zb_swarm_set_velocities.restype = None
+_lib.zb_swarm_set_velocities.argtypes = [_void_p, _ptr_f32, _u32]
+
+_lib.zb_swarm_diffuse_scalar.restype = ctypes.c_int32
+_lib.zb_swarm_diffuse_scalar.argtypes = [_void_p, _ptr_f32, _ptr_f32_out, _u32, _f32]
+
 # ---------------------------------------------------------------------------
 # Vec3 math
 # ---------------------------------------------------------------------------
