@@ -8,6 +8,7 @@ so they serve as documentation for people unfamiliar with Boids.
 
 Run with:  cd python && pytest -v
 """
+import ctypes
 import math
 import pytest
 from zombiebubble import Swarm
@@ -184,3 +185,37 @@ def test_cross_product_gives_perpendicular_vector():
     # Result is perpendicular to both inputs
     assert abs(vec3_dot(a, (cx, cy, cz))) < 1e-6, "result should be ⊥ to a"
     assert abs(vec3_dot(b, (cx, cy, cz))) < 1e-6, "result should be ⊥ to b"
+
+# -- State injection and signal diffusion --------------------------------------
+
+def _floats(values):
+    return (ctypes.c_float * len(values))(*values)
+
+
+def test_state_can_be_written_and_read_back():
+    swarm = Swarm(3)
+    positions = [1.0, 0.0, 2.0, 3.0, 0.0, 4.0, 5.0, 0.0, 6.0]
+    velocities = [0.5, 0.0, 0.0, 0.0, 0.0, 0.5, -0.5, 0.0, 0.0]
+    swarm.set_positions_from(_floats(positions))
+    swarm.set_velocities_from(_floats(velocities))
+    assert [c for p in swarm.positions() for c in p] == positions
+    assert [c for v in swarm.velocities() for c in v] == velocities
+
+
+def test_diffusion_conserves_the_total_and_stays_within_reach():
+    """Two neighbours exchange the signal; a distant boid is not affected."""
+    swarm = Swarm(3)
+    swarm.set_cohesion_radius(5.0)
+    swarm.set_positions_from(_floats([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 50.0, 0.0, 0.0]))
+    out = (ctypes.c_float * 3)()
+    dropped = swarm.diffuse_scalar(_floats([1.0, 0.0, 7.0]), out, 0.25)
+    assert dropped == 0
+    assert list(out) == pytest.approx([0.75, 0.25, 7.0])
+
+
+def test_diffusion_reports_dropped_edges():
+    """An adjacency row holds 32 neighbours; 40 mutual neighbours overflow it."""
+    swarm = Swarm(40)
+    swarm.set_cohesion_radius(1000.0)
+    out = (ctypes.c_float * 40)()
+    assert swarm.diffuse_scalar(_floats([0.0] * 40), out, 0.5) == 40 * (39 - 32)
