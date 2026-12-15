@@ -78,6 +78,34 @@ class Swarm:
         """Fill a pre-allocated ``(c_float * (count * 3))`` array in-place."""
         _core._lib.zb_swarm_get_velocities(self._handle, out, self._count * 3)
 
+    # ----------------------------------------------------------------- write
+
+    def set_positions_from(self, data: ctypes.Array) -> None:
+        """Overwrite all positions from a ``(c_float * (count * 3))`` array."""
+        _core._lib.zb_swarm_set_positions(self._handle, data, self._count * 3)
+
+    def set_velocities_from(self, data: ctypes.Array) -> None:
+        """Overwrite all velocities from a ``(c_float * (count * 3))`` array."""
+        _core._lib.zb_swarm_set_velocities(self._handle, data, self._count * 3)
+
+    # ------------------------------------------------------------- diffusion
+
+    def diffuse_scalar(
+        self, signal: ctypes.Array, out: ctypes.Array, alpha: float
+    ) -> int:
+        """
+        Diffuse one value per boid over the neighbourhood graph (boids within
+        the cohesion radius).  ``alpha`` must lie in [0, 1].
+
+        Returns the number of edges dropped because a boid had more
+        neighbours than an adjacency row holds.
+        """
+        dropped = _core._lib.zb_swarm_diffuse_scalar(
+            self._handle, signal, out, self._count, alpha)
+        if dropped < 0:
+            raise ValueError("the swarm is too large for the graph Laplacian")
+        return dropped
+
     # ---------------------------------------------------------------- config
 
     @property
